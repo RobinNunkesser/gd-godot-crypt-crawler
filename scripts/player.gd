@@ -68,13 +68,12 @@ func trigger_goal() -> void:
 		has_won = true
 		goal_reached.emit()
 
+const TEX_HERO := preload("res://assets/kenney/tile_0096.png")
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
 func _draw() -> void:
-	# Vektor-Darstellung des Spielers: Kreis mit Blickrichtungs-Indikator
-	draw_circle(Vector2.ZERO, 12.0, Color(0.2, 0.7, 1.0))
-	draw_circle(Vector2.ZERO, 10.0, Color(0.1, 0.45, 0.85))
-	# Fackel/Schild
-	var nose_pos = facing_direction * 12.0
-	draw_circle(nose_pos, 4.0, Color(1.0, 0.85, 0.2))
-	# Kontur
-	draw_arc(Vector2.ZERO, 12.0, 0, TAU, 16, Color.WHITE, 1.5)
+	var w := -32.0 if facing_direction.x < -0.1 else 32.0
+	draw_texture_rect(TEX_HERO, Rect2(Vector2(-w * 0.5, -16.0), Vector2(w, 32.0)), false)
 

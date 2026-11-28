@@ -32,6 +32,14 @@ const ZELDA_ROOM_W := 400.0
 const ZELDA_ROOM_H := 280.0
 const ZELDA_ROOM_SPACING := 24.0
 
+const TEX_FLOOR := preload("res://assets/kenney/tile_0048.png")
+const TEX_FLOOR_ALT := preload("res://assets/kenney/tile_0049.png")
+const TEX_WALL := preload("res://assets/kenney/tile_0040.png")
+const TEX_DOOR_OPEN := preload("res://assets/kenney/tile_0033.png")
+const TEX_DOOR_LOCKED := preload("res://assets/kenney/tile_0045.png")
+const TEX_DOOR_SHUTTER := preload("res://assets/kenney/tile_0021.png")
+const TEX_CHEST := preload("res://assets/kenney/tile_0089.png")
+
 var current_graph: DungeonGraph = null
 var current_seed: int = 42
 var _camera_tween: Tween = null
@@ -467,103 +475,86 @@ class RoomVisual extends Node2D:
 	var door_dirs: Array = []
 	var door_w: float = 64.0
 
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
 	func _draw() -> void:
-		# Boden
-		var bg_color = Color(0.12, 0.14, 0.18)
+		var tint := Color(0.95, 0.95, 0.98)
 		if r_type == DungeonGraph.RoomType.BOSS:
-			bg_color = Color(0.22, 0.1, 0.24)
+			tint = Color(1.0, 0.80, 0.84)
 		elif r_type == DungeonGraph.RoomType.GOAL:
-			bg_color = Color(0.26, 0.24, 0.1)
+			tint = Color(1.0, 0.95, 0.72)
 		elif r_type == DungeonGraph.RoomType.START:
-			bg_color = Color(0.1, 0.18, 0.14)
+			tint = Color(0.86, 1.0, 0.88)
 
-		draw_rect(r_rect, bg_color, true)
+		var ts := 32.0
+		var cols := int(ceil(r_rect.size.x / ts))
+		var rows := int(ceil(r_rect.size.y / ts))
+		for row in range(rows):
+			for col in range(cols):
+				var cell_pos := r_rect.position + Vector2(col * ts, row * ts)
+				var cell_size := Vector2(minf(ts, r_rect.position.x + r_rect.size.x - cell_pos.x), minf(ts, r_rect.position.y + r_rect.size.y - cell_pos.y))
+				var tex: Texture2D = TEX_FLOOR if ((row + col) % 3 != 0) else TEX_FLOOR_ALT
+				draw_texture_rect(tex, Rect2(cell_pos, cell_size), false, tint)
 
-		# Subtile Kachel-Musterung
-		var step = 40.0
-		var num_x = int(r_rect.size.x / step)
-		var num_y = int(r_rect.size.y / step)
-		for ix in range(num_x):
-			for iy in range(num_y):
-				var cell = Rect2(r_rect.position.x + ix * step, r_rect.position.y + iy * step, step, step)
-				draw_rect(cell, Color(1, 1, 1, 0.02), false, 1.0)
+		var cx := r_rect.position.x + r_rect.size.x * 0.5
+		var cy := r_rect.position.y + r_rect.size.y * 0.5
+		var wt := 16.0
+		var bot_y := r_rect.position.y + r_rect.size.y
+		var right_x := r_rect.position.x + r_rect.size.x
 
-		# Raum-Umrandung (Wände)
-		var wall_col = Color(0.3, 0.38, 0.5)
-		var cx = r_rect.position.x + r_rect.size.x * 0.5
-		var cy = r_rect.position.y + r_rect.size.y * 0.5
+		for col in range(cols):
+			var wx := r_rect.position.x + col * ts
+			var ww := minf(ts, right_x - wx)
+			if not (door_dirs.has(Vector2i(0, -1)) and absf((wx + ww * 0.5) - cx) < door_w * 0.5):
+				draw_texture_rect(TEX_WALL, Rect2(Vector2(wx, r_rect.position.y - wt * 0.5), Vector2(ww, wt)), false)
+			if not (door_dirs.has(Vector2i(0, 1)) and absf((wx + ww * 0.5) - cx) < door_w * 0.5):
+				draw_texture_rect(TEX_WALL, Rect2(Vector2(wx, bot_y - wt * 0.5), Vector2(ww, wt)), false)
+		for row in range(rows):
+			var wy := r_rect.position.y + row * ts
+			var wh := minf(ts, bot_y - wy)
+			if not (door_dirs.has(Vector2i(-1, 0)) and absf((wy + wh * 0.5) - cy) < door_w * 0.5):
+				draw_texture_rect(TEX_WALL, Rect2(Vector2(r_rect.position.x - wt * 0.5, wy), Vector2(wt, wh)), false)
+			if not (door_dirs.has(Vector2i(1, 0)) and absf((wy + wh * 0.5) - cy) < door_w * 0.5):
+				draw_texture_rect(TEX_WALL, Rect2(Vector2(right_x - wt * 0.5, wy), Vector2(wt, wh)), false)
 
-		# Nord-Kante
-		if door_dirs.has(Vector2i(0, -1)):
-			draw_line(r_rect.position, Vector2(cx - door_w * 0.5, r_rect.position.y), wall_col, 4.0)
-			draw_line(Vector2(cx + door_w * 0.5, r_rect.position.y), Vector2(r_rect.position.x + r_rect.size.x, r_rect.position.y), wall_col, 4.0)
-		else:
-			draw_line(r_rect.position, Vector2(r_rect.position.x + r_rect.size.x, r_rect.position.y), wall_col, 4.0)
-
-		# Süd-Kante
-		var bot_y = r_rect.position.y + r_rect.size.y
-		if door_dirs.has(Vector2i(0, 1)):
-			draw_line(Vector2(r_rect.position.x, bot_y), Vector2(cx - door_w * 0.5, bot_y), wall_col, 4.0)
-			draw_line(Vector2(cx + door_w * 0.5, bot_y), Vector2(r_rect.position.x + r_rect.size.x, bot_y), wall_col, 4.0)
-		else:
-			draw_line(Vector2(r_rect.position.x, bot_y), Vector2(r_rect.position.x + r_rect.size.x, bot_y), wall_col, 4.0)
-
-		# West-Kante
-		if door_dirs.has(Vector2i(-1, 0)):
-			draw_line(r_rect.position, Vector2(r_rect.position.x, cy - door_w * 0.5), wall_col, 4.0)
-			draw_line(Vector2(r_rect.position.x, cy + door_w * 0.5), Vector2(r_rect.position.x, bot_y), wall_col, 4.0)
-		else:
-			draw_line(r_rect.position, Vector2(r_rect.position.x, bot_y), wall_col, 4.0)
-
-		# Ost-Kante
-		var right_x = r_rect.position.x + r_rect.size.x
-		if door_dirs.has(Vector2i(1, 0)):
-			draw_line(Vector2(right_x, r_rect.position.y), Vector2(right_x, cy - door_w * 0.5), wall_col, 4.0)
-			draw_line(Vector2(right_x, cy + door_w * 0.5), Vector2(right_x, bot_y), wall_col, 4.0)
-		else:
-			draw_line(Vector2(right_x, r_rect.position.y), Vector2(right_x, bot_y), wall_col, 4.0)
-
-		# Raumlabel
-		draw_string(ThemeDB.fallback_font, r_rect.position + Vector2(16, 28), r_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.7, 0.8, 0.95))
+		draw_string(ThemeDB.fallback_font, r_rect.position + Vector2(16, 28), r_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.95, 0.95, 0.95))
 
 class CorridorVisual extends Node2D:
 	var start_pos: Vector2
 	var end_pos: Vector2
 	var corr_w: float
 	func _draw() -> void:
-		draw_line(start_pos, Vector2(end_pos.x, start_pos.y), Color(0.16, 0.18, 0.24), corr_w)
-		draw_line(Vector2(end_pos.x, start_pos.y), end_pos, Color(0.16, 0.18, 0.24), corr_w)
+		draw_line(start_pos, Vector2(end_pos.x, start_pos.y), Color(0.55, 0.44, 0.32), corr_w)
+		draw_line(Vector2(end_pos.x, start_pos.y), end_pos, Color(0.55, 0.44, 0.32), corr_w)
 
 class HallwayVisual extends Node2D:
 	var r: Rect2
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	func _draw() -> void:
-		draw_rect(r, Color(0.14, 0.16, 0.22), true)
-		draw_line(Vector2(r.position.x, r.position.y), Vector2(r.position.x, r.position.y + r.size.y), Color(0.3, 0.35, 0.45), 3.0)
-		draw_line(Vector2(r.position.x + r.size.x, r.position.y), Vector2(r.position.x + r.size.x, r.position.y + r.size.y), Color(0.3, 0.35, 0.45), 3.0)
+		draw_texture_rect(TEX_FLOOR, r, true)
 
 class DoorVisual extends Node2D:
 	var is_locked: bool = false
 	var door_type: int = 0
 	var is_vertical: bool = true
 
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
 	func _draw() -> void:
-		var size_vec = Vector2(48, 20) if is_vertical else Vector2(20, 48)
-		var r = Rect2(-size_vec * 0.5, size_vec)
+		var size_vec := Vector2(40, 28) if is_vertical else Vector2(28, 40)
+		var r := Rect2(-size_vec * 0.5, size_vec)
 
 		if is_locked:
-			draw_rect(r, Color(0.9, 0.25, 0.2), true)
-			draw_rect(r, Color.WHITE, false, 2.0)
-			draw_string(ThemeDB.fallback_font, Vector2(-6, 5), "🔒", HORIZONTAL_ALIGNMENT_CENTER, -1, 14)
+			draw_texture_rect(TEX_DOOR_LOCKED, r, false)
 		elif door_type == DungeonGraph.DoorType.SHUTTER:
-			draw_rect(r, Color(0.2, 0.8, 0.9, 0.7), true)
-			draw_rect(r, Color.WHITE, false, 2.0)
+			draw_texture_rect(TEX_DOOR_SHUTTER, r, false)
 		elif door_type == DungeonGraph.DoorType.BOMB:
-			draw_rect(r, Color(0.8, 0.5, 0.2, 0.7), true)
-			draw_rect(r, Color.WHITE, false, 2.0)
+			draw_texture_rect(TEX_WALL, r, false, Color(1.0, 0.72, 0.45))
 		else:
-			# Offene Tür: Dezenter Durchgangs-Rahmen
-			draw_rect(r, Color(0.2, 0.6, 0.3, 0.4), true)
-			draw_rect(r, Color(0.4, 0.8, 0.5, 0.6), false, 1.5)
+			draw_texture_rect(TEX_DOOR_OPEN, r, false)
 
 class KeyVisual extends Node2D:
 	func _draw() -> void:
@@ -573,16 +564,11 @@ class KeyVisual extends Node2D:
 		draw_string(ThemeDB.fallback_font, Vector2(-7, 6), "🔑", HORIZONTAL_ALIGNMENT_CENTER, -1, 16)
 
 class GoalVisual extends Node2D:
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	func _draw() -> void:
 		draw_circle(Vector2.ZERO, 28.0, Color(1.0, 0.85, 0.1, 0.25))
-		var pts = PackedVector2Array([
-			Vector2(0, -22),
-			Vector2(20, 14),
-			Vector2(-20, 14)
-		])
-		draw_colored_polygon(pts, Color(1.0, 0.9, 0.2))
-		draw_polyline(pts, Color.WHITE, 2.5, true)
-		draw_circle(Vector2.ZERO, 6.0, Color(1.0, 1.0, 0.8))
+		draw_texture_rect(TEX_CHEST, Rect2(Vector2(-20, -20), Vector2(40, 40)), false)
 
 func _get_room_world_center(room: DungeonGraph.DungeonRoom) -> Vector2:
 	if current_mode == DungeonMode.VGLC_ZELDA:
