@@ -7,6 +7,7 @@ const BSPDungeonGenerator = preload("res://core/bsp_dungeon_generator.gd")
 const Player = preload("res://scripts/player.gd")
 const FogOfWar = preload("res://scripts/fog_of_war.gd")
 const MinimapOverlay = preload("res://scripts/minimap_overlay.gd")
+const DioramaView3D = preload("res://scripts/diorama_view_3d.gd")
 
 const ArcadeNav = preload("res://addons/arcade_ui/arcade_nav.gd")
 const ArcadeMenuShell = preload("res://addons/arcade_ui/arcade_menu_shell.gd")
@@ -46,6 +47,7 @@ var _camera_tween: Tween = null
 
 # Node Referenzen
 var world_container: Node2D = null
+var diorama_3d: DioramaView3D = null
 var rooms_container: Node2D = null
 var player: Player = null
 var camera: Camera2D = null
@@ -82,10 +84,27 @@ func _ready() -> void:
 	_enter_lobby()
 
 func _setup_scene_structure() -> void:
-	# 1. Welt-Container
+	# 1. Welt-Container (2D-Physik läuft unsichtbar im Hintergrund; DioramaView3D rendert in 3D)
 	world_container = Node2D.new()
 	world_container.name = "WorldContainer"
+	world_container.visible = false
 	add_child(world_container)
+
+	var layer_3d := CanvasLayer.new()
+	layer_3d.layer = 1
+	add_child(layer_3d)
+	var svc := SubViewportContainer.new()
+	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer_3d.add_child(svc)
+	var sv := SubViewport.new()
+	sv.own_world_3d = true
+	sv.handle_input_locally = false
+	sv.msaa_3d = Viewport.MSAA_2X
+	svc.add_child(sv)
+	diorama_3d = DioramaView3D.new()
+	sv.add_child(diorama_3d)
 
 	# 2. Räume-Container (wird ZUERST gerendert, also UNTER dem Spieler)
 	rooms_container = Node2D.new()
@@ -117,6 +136,7 @@ func _setup_scene_structure() -> void:
 	# 6. UI Layer
 	hud_layer = CanvasLayer.new()
 	hud_layer.name = "HUDLayer"
+	hud_layer.layer = 10
 	add_child(hud_layer)
 
 	_setup_hud()
@@ -201,6 +221,8 @@ func load_dungeon(mode: DungeonMode) -> void:
 		player.global_position = start_world_pos
 		fog_of_war.follow_target(start_world_pos)
 		_apply_camera_mode_for_room(start_room, true)
+		if diorama_3d:
+			diorama_3d.rebuild_dungeon(current_graph, mode == DungeonMode.VGLC_ZELDA, ZELDA_ROOM_W, ZELDA_ROOM_H, ZELDA_ROOM_SPACING, player, door_nodes, key_items, goal_item, start_world_pos)
 
 	_update_hud()
 
@@ -218,6 +240,8 @@ func _apply_camera_mode_for_room(room: DungeonGraph.DungeonRoom, instant: bool =
 			camera.zoom = Vector2(z, z)
 			camera.offset = Vector2(0.0, -34.0 / z)
 		var target_pos := _get_room_world_center(room)
+		if diorama_3d:
+			diorama_3d.focus_room_center(target_pos, instant)
 		if instant or not is_inside_tree():
 			camera.global_position = target_pos
 		else:
