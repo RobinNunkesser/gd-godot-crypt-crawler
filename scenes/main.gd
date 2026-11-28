@@ -719,8 +719,9 @@ func _setup_arcade_ui() -> void:
 
 	arcade_lb = ArcadeLeaderboard.new("crypt_crawler")
 
-	ui_shell = ArcadeMenuShell.new("CRYPT CRAWLER", "Topological Dungeon & Lock-and-Key")
-	ui_shell.set_singleplayer_mode(true, "🗺️ DUNGEON", "👤 ABENTEURER", "📊 BESTENLISTE")
+	ui_shell = ArcadeMenuShell.new("CRYPT CRAWLER")
+	ui_shell.set_singleplayer_mode(true, "DUNGEON", "ABENTEURER", "BESTENLISTE")
+	ui_shell.apply_theme_preset(ArcadeTheme.Preset.NEON_GREEN)
 	ui_canvas.add_child(ui_shell)
 	ui_shell.start_requested.connect(_start_game)
 
@@ -812,8 +813,22 @@ func _update_summary() -> void:
 		ui_shell.set_summary("%s | %s" % [explorer_name, m])
 
 func _refresh_lb() -> void:
-	if ui_lb_label and arcade_lb:
-		ui_lb_label.text = arcade_lb.format_table("Siege", 8)
+	if ui_shell and arcade_lb:
+		var lb_box := ui_shell.extra_box.find_child("LbBox", true, false) as VBoxContainer
+		if lb_box == null:
+			var lb_scroll := ScrollContainer.new()
+			lb_scroll.custom_minimum_size = Vector2(680, 220)
+			lb_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			lb_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			ui_shell.extra_box.add_child(lb_scroll)
+			lb_box = VBoxContainer.new()
+			lb_box.name = "LbBox"
+			lb_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lb_box.add_theme_constant_override("separation", 6)
+			lb_scroll.add_child(lb_box)
+		if ui_lb_label:
+			ui_lb_label.visible = false
+		arcade_lb.populate_view(lb_box, "Siege", 8)
 
 func _enter_lobby() -> void:
 	in_lobby = true
