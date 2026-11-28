@@ -69,11 +69,16 @@ func trigger_goal() -> void:
 		goal_reached.emit()
 
 const TEX_HERO := preload("res://assets/kenney/tile_0096.png")
+var _hero_sprite: Sprite2D = null
 
-func _init() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+func _ready() -> void:
+	_hero_sprite = Sprite2D.new()
+	_hero_sprite.texture = TEX_HERO
+	_hero_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_hero_sprite.scale = Vector2(2.0, 2.0)
+	add_child(_hero_sprite)
 
 func _draw() -> void:
-	var w := -32.0 if facing_direction.x < -0.1 else 32.0
-	draw_texture_rect(TEX_HERO, Rect2(Vector2(-w * 0.5, -16.0), Vector2(w, 32.0)), false)
+	if _hero_sprite and absf(facing_direction.x) > 0.1:
+		_hero_sprite.flip_h = facing_direction.x < 0.0
 
