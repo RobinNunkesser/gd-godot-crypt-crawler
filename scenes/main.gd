@@ -28,8 +28,13 @@ enum DungeonMode {
 @export var current_mode: DungeonMode = DungeonMode.VGLC_ZELDA
 @export var zelda_dot_path: String = "res://levels/zelda_eagle.dot"
 
+const ZELDA_ROOM_W := 400.0
+const ZELDA_ROOM_H := 280.0
+const ZELDA_ROOM_SPACING := 24.0
+
 var current_graph: DungeonGraph = null
 var current_seed: int = 42
+var _camera_tween: Tween = null
 
 # Node Referenzen
 var world_container: Node2D = null
@@ -85,12 +90,11 @@ func _setup_scene_structure() -> void:
 	player.z_index = 10
 	world_container.add_child(player)
 
-	# 4. Kamera an Spieler koppeln
+	# 4. Kamera auf Welt-Container (Flip-Screen-Raumkamera im Zelda-Modus, Follow-Kamera im BSP-Modus)
 	camera = Camera2D.new()
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 8.0
+	camera.position_smoothing_enabled = false
 	camera.zoom = Vector2(1.1, 1.1)
-	player.add_child(camera)
+	world_container.add_child(camera)
 
 	# 5. Fog of War
 	fog_of_war = FogOfWar.new()
@@ -188,13 +192,51 @@ func load_dungeon(mode: DungeonMode) -> void:
 		var start_world_pos = _get_room_world_center(start_room)
 		player.global_position = start_world_pos
 		fog_of_war.follow_target(start_world_pos)
+		_apply_camera_mode_for_room(start_room, true)
 
 	_update_hud()
 
+func _apply_camera_mode_for_room(room: DungeonGraph.DungeonRoom, instant: bool = false) -> void:
+	if camera == null or room == null:
+		return
+	if current_mode == DungeonMode.VGLC_ZELDA:
+		if fog_of_war:
+			fog_of_war.visible = false
+		var vp_size := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+		if vp_size.x > 0.0 and vp_size.y > 0.0:
+			var zx := vp_size.x / (ZELDA_ROOM_W + 32.0)
+			var zy := maxf(100.0, vp_size.y - 90.0) / (ZELDA_ROOM_H + 28.0)
+			var z := clampf(minf(zx, zy), 1.0, 4.0)
+			camera.zoom = Vector2(z, z)
+			camera.offset = Vector2(0.0, -34.0 / z)
+		var target_pos := _get_room_world_center(room)
+		if instant or not is_inside_tree():
+			camera.global_position = target_pos
+		else:
+			if _camera_tween and _camera_tween.is_valid():
+				_camera_tween.kill()
+			player.set_physics_process(false)
+			_camera_tween = create_tween()
+			_camera_tween.tween_property(camera, "global_position", target_pos, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_camera_tween.tween_callback(func() -> void:
+				if not in_lobby and is_instance_valid(player):
+					player.set_physics_process(true)
+			)
+	else:
+		if fog_of_war:
+			fog_of_war.visible = true
+		camera.zoom = Vector2(1.1, 1.1)
+		camera.offset = Vector2.ZERO
+		camera.global_position = player.global_position
+
+func _process(delta: float) -> void:
+	if current_mode == DungeonMode.PROCEDURAL_BSP and camera and player:
+		camera.global_position = camera.global_position.lerp(player.global_position, clampf(delta * 8.0, 0.0, 1.0))
+
 func _build_zelda_world(graph: DungeonGraph) -> void:
-	var room_w = 400.0
-	var room_h = 280.0
-	var room_spacing = 80.0
+	var room_w = ZELDA_ROOM_W
+	var room_h = ZELDA_ROOM_H
+	var room_spacing = ZELDA_ROOM_SPACING
 	var door_w = 64.0
 
 	# 1. Ermittle für jeden Raum alle Türen und Richtungen
@@ -544,9 +586,9 @@ class GoalVisual extends Node2D:
 
 func _get_room_world_center(room: DungeonGraph.DungeonRoom) -> Vector2:
 	if current_mode == DungeonMode.VGLC_ZELDA:
-		var room_w = 400.0
-		var room_h = 280.0
-		var room_spacing = 80.0
+		var room_w = ZELDA_ROOM_W
+		var room_h = ZELDA_ROOM_H
+		var room_spacing = ZELDA_ROOM_SPACING
 		var origin = Vector2(room.grid_pos.x * (room_w + room_spacing), room.grid_pos.y * (room_h + room_spacing))
 		return origin + Vector2(room_w * 0.5, room_h * 0.5)
 	else:
@@ -708,6 +750,8 @@ func _update_current_room_from_player(pos: Vector2) -> void:
 
 	if closest_room and closest_room.id != minimap_ui.current_room_id:
 		minimap_ui.set_player_room(closest_room.id)
+		if current_mode == DungeonMode.VGLC_ZELDA:
+			_apply_camera_mode_for_room(closest_room, false)
 
 func _on_player_key_collected(_keys: int) -> void:
 	_update_hud()
