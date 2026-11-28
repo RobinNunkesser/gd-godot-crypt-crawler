@@ -30,6 +30,7 @@ func _ready() -> void:
 	_camera.fov = 44.0
 	_camera.near = 0.2
 	_camera.far = 200.0
+	_camera.rotation_degrees = Vector3(-63.0, 0.0, 0.0)
 	_camera.current = true
 	add_child(_camera)
 
@@ -163,7 +164,6 @@ func focus_room_center(center_2d: Vector2, instant: bool = false) -> void:
 	_target_cam_center = _to_3d(center_2d, 0.0)
 	if instant and _camera:
 		_camera.position = _target_cam_center + Vector3(0.0, 12.2, 6.2)
-		_camera.look_at(_target_cam_center + Vector3(0.0, 0.0, -0.35), Vector3.UP)
 
 func _build_room_3d(rect_2d: Rect2, r_type: int, door_dirs: Array) -> void:
 	var c := _to_3d(rect_2d.get_center(), -0.15)
@@ -285,4 +285,3 @@ func _process(delta: float) -> void:
 			desired_center = _to_3d(_player_ref.global_position, 0.0)
 		var desired_pos := desired_center + Vector3(0.0, 12.2, 6.2)
 		_camera.position = _camera.position.lerp(desired_pos, clampf(delta * 9.0, 0.0, 1.0))
-		_camera.look_at(desired_center + Vector3(0.0, 0.0, -0.35), Vector3.UP)
