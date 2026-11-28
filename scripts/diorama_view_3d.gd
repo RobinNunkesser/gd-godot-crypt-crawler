@@ -15,6 +15,7 @@ const SCENE_HERO := preload("res://assets/kenney_3d/character-a.glb")
 var _world_3d: Node3D
 var _camera: Camera3D
 var _hero_node: Node3D
+var _hero_anim: AnimationPlayer
 var _player_ref: Node2D
 var _is_zelda_mode: bool = true
 var _target_cam_center: Vector3 = Vector3.ZERO
@@ -157,11 +158,19 @@ func rebuild_dungeon(graph: DungeonGraph, is_zelda: bool, room_w: float, room_h:
 
 	# 5. 3D-Held (Kenney Blocky Character)
 	_hero_node = SCENE_HERO.instantiate() as Node3D
+	_hero_anim = null
 	if _hero_node:
 		_hero_node.scale = Vector3(0.45, 0.45, 0.45)
 		if is_instance_valid(_player_ref):
 			_hero_node.position = _to_3d(_player_ref.global_position, 0.0)
 		_world_3d.add_child(_hero_node)
+		_hero_anim = _hero_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if _hero_anim:
+			for anim_name in ["idle", "walk", "sprint"]:
+				if _hero_anim.has_animation(anim_name):
+					_hero_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+			if _hero_anim.has_animation("idle"):
+				_hero_anim.play("idle")
 
 	focus_room_center(start_center_2d, true)
 
@@ -258,6 +267,11 @@ func _process(delta: float) -> void:
 		if fdir.length_squared() > 0.01:
 			var target_yaw := atan2(fdir.x, fdir.y)
 			_hero_node.rotation.y = lerp_angle(_hero_node.rotation.y, target_yaw, clampf(delta * 14.0, 0.0, 1.0))
+		if _hero_anim:
+			var vel: Vector2 = _player_ref.get("velocity") if _player_ref.get("velocity") != null else Vector2.ZERO
+			var wanted := "walk" if vel.length() > 15.0 else "idle"
+			if _hero_anim.has_animation(wanted) and _hero_anim.current_animation != wanted:
+				_hero_anim.play(wanted, 0.12)
 
 	for entry in _door_entries:
 		var n2d_ref = entry["node2d"]
