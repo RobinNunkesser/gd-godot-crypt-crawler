@@ -669,6 +669,7 @@ func _create_door_node(pos: Vector2, door: DungeonGraph.DungeonDoor, is_vert: bo
 	door_root.add_child(blocker)
 
 	var visual = DoorVisual.new()
+	visual.name = "DoorVisual"
 	visual.is_locked = door.is_locked()
 	visual.door_type = door.door_type
 	visual.is_vertical = is_vert

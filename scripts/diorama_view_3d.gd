@@ -101,19 +101,24 @@ func rebuild_dungeon(graph: DungeonGraph, is_zelda: bool, room_w: float, room_h:
 		if not is_instance_valid(d_ref):
 			continue
 		var d2d := d_ref as Node2D
+		var vis: Node = d2d.get_node_or_null("DoorVisual")
+		var locked := bool(vis.get("is_locked")) if vis else false
+		var dtype := int(vis.get("door_type")) if vis else 0
+		var is_vert := bool(vis.get("is_vertical")) if vis else true
+
 		var d_scene := SCENE_GATE_OPEN
-		if d2d.get("is_locked"):
+		if locked:
 			d_scene = SCENE_GATE_LOCKED
-		elif d2d.get("door_type") == DungeonGraph.DoorType.SHUTTER:
+		elif dtype == DungeonGraph.DoorType.SHUTTER:
 			d_scene = SCENE_GATE_SHUTTER
 		var inst := d_scene.instantiate() as Node3D
 		if inst:
 			inst.position = _to_3d(d2d.position, 0.0)
 			inst.scale = Vector3(0.42, 0.42, 0.42)
-			if not d2d.get("is_vertical"):
+			if not is_vert:
 				inst.rotation_degrees.y = 90.0
 			_world_3d.add_child(inst)
-			_door_entries.append({"node2d": d2d, "node3d": inst})
+			_door_entries.append({"node2d": d2d, "vis": vis, "node3d": inst, "was_locked": locked})
 
 	# 3. Schlüssel
 	for k_ref in key_nodes:
@@ -153,7 +158,7 @@ func rebuild_dungeon(graph: DungeonGraph, is_zelda: bool, room_w: float, room_h:
 	# 5. 3D-Held (Kenney Blocky Character)
 	_hero_node = SCENE_HERO.instantiate() as Node3D
 	if _hero_node:
-		_hero_node.scale = Vector3(0.85, 0.85, 0.85)
+		_hero_node.scale = Vector3(0.45, 0.45, 0.45)
 		if is_instance_valid(_player_ref):
 			_hero_node.position = _to_3d(_player_ref.global_position, 0.0)
 		_world_3d.add_child(_hero_node)
@@ -261,6 +266,18 @@ func _process(delta: float) -> void:
 			n3d.visible = false
 		else:
 			var n2d := n2d_ref as Node2D
+			var vis_ref = entry.get("vis")
+			if bool(entry.get("was_locked", false)) and is_instance_valid(vis_ref) and not bool(vis_ref.get("is_locked")):
+				entry["was_locked"] = false
+				var open_inst := SCENE_GATE_OPEN.instantiate() as Node3D
+				if open_inst:
+					open_inst.position = n3d.position
+					open_inst.scale = n3d.scale
+					open_inst.rotation = n3d.rotation
+					_world_3d.add_child(open_inst)
+					n3d.queue_free()
+					entry["node3d"] = open_inst
+					n3d = open_inst
 			n3d.visible = n2d.visible
 
 	for entry in _key_entries:
