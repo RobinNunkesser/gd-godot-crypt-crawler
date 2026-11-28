@@ -18,6 +18,9 @@ var current_room_id: String = ""
 var has_won: bool = false
 var facing_direction: Vector2 = Vector2.DOWN
 
+const TEX_HERO := preload("res://assets/kenney/tile_0096.png")
+var _hero_sprite: Sprite2D = null
+
 func _ready() -> void:
 	# Sicherstellen, dass Kollisionslayer und -maske definiert sind
 	collision_layer = 1
@@ -30,6 +33,12 @@ func _ready() -> void:
 	circ.radius = 12.0
 	shape.shape = circ
 	add_child(shape)
+
+	_hero_sprite = Sprite2D.new()
+	_hero_sprite.texture = TEX_HERO
+	_hero_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_hero_sprite.scale = Vector2(2.0, 2.0)
+	add_child(_hero_sprite)
 
 func _physics_process(delta: float) -> void:
 	if has_won:
@@ -67,16 +76,6 @@ func trigger_goal() -> void:
 	if not has_won:
 		has_won = true
 		goal_reached.emit()
-
-const TEX_HERO := preload("res://assets/kenney/tile_0096.png")
-var _hero_sprite: Sprite2D = null
-
-func _ready() -> void:
-	_hero_sprite = Sprite2D.new()
-	_hero_sprite.texture = TEX_HERO
-	_hero_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_hero_sprite.scale = Vector2(2.0, 2.0)
-	add_child(_hero_sprite)
 
 func _draw() -> void:
 	if _hero_sprite and absf(facing_direction.x) > 0.1:
