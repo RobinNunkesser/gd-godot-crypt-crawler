@@ -8,6 +8,14 @@ const Player = preload("res://scripts/player.gd")
 const FogOfWar = preload("res://scripts/fog_of_war.gd")
 const MinimapOverlay = preload("res://scripts/minimap_overlay.gd")
 
+const ArcadeNav = preload("res://addons/arcade_ui/arcade_nav.gd")
+const ArcadeMenuShell = preload("res://addons/arcade_ui/arcade_menu_shell.gd")
+const ArcadeNameModal = preload("res://addons/arcade_ui/arcade_name_modal.gd")
+const ArcadePauseOverlay = preload("res://addons/arcade_ui/arcade_pause_overlay.gd")
+const ArcadeMatchOverOverlay = preload("res://addons/arcade_ui/arcade_match_over_overlay.gd")
+const ArcadeLeaderboard = preload("res://addons/arcade_ui/arcade_leaderboard.gd")
+const ArcadeTouchOverlay = preload("res://addons/arcade_ui/arcade_touch_overlay.gd")
+
 ## MainLevel: Zentraler Game Controller für Crypt Crawler
 ## Schaltet zwischen VGLC Zelda DOT Leveln und prozeduralem BSP Dungeon um.
 ## Rendert Räume mit Wandöffnungen, Korridoren, Türen, Schlüsseln und Fog-of-War.
@@ -34,6 +42,21 @@ var minimap_ui: MinimapOverlay = null
 var hud_label: Label = null
 var win_banner: Panel = null
 
+# Singleplayer Arcade UI
+var in_lobby: bool = true
+var explorer_name: String = "EXPLORER"
+var ui_canvas: CanvasLayer = null
+var ui_shell: ArcadeMenuShell = null
+var ui_mode_btn: Button = null
+var ui_name_btn: Button = null
+var ui_lb_btn: Button = null
+var ui_lb_label: Label = null
+var ui_pause: ArcadePauseOverlay = null
+var ui_match_over: ArcadeMatchOverOverlay = null
+var ui_name_modal: ArcadeNameModal = null
+var ui_touch: ArcadeTouchOverlay = null
+var arcade_lb: ArcadeLeaderboard = null
+
 # Raum- und Tür-Objekte
 var door_nodes: Array[Node2D] = []
 var key_items: Array[Node2D] = []
@@ -42,6 +65,8 @@ var goal_item: Node2D = null
 func _ready() -> void:
 	_setup_scene_structure()
 	load_dungeon(current_mode)
+	_setup_arcade_ui()
+	_enter_lobby()
 
 func _setup_scene_structure() -> void:
 	# 1. Welt-Container
@@ -687,8 +712,147 @@ func _update_current_room_from_player(pos: Vector2) -> void:
 func _on_player_key_collected(_keys: int) -> void:
 	_update_hud()
 
+func _setup_arcade_ui() -> void:
+	ui_canvas = CanvasLayer.new()
+	ui_canvas.layer = 30
+	add_child(ui_canvas)
+
+	arcade_lb = ArcadeLeaderboard.new("crypt_crawler")
+
+	ui_shell = ArcadeMenuShell.new("CRYPT CRAWLER", "Topological Dungeon & Lock-and-Key")
+	ui_shell.set_singleplayer_mode(true, "🗺️ DUNGEON", "👤 ABENTEURER", "📊 BESTENLISTE")
+	ui_canvas.add_child(ui_shell)
+	ui_shell.start_requested.connect(_start_game)
+
+	ui_mode_btn = Button.new()
+	ui_mode_btn.custom_minimum_size = Vector2(440, 48)
+	ui_mode_btn.pressed.connect(func():
+		current_mode = DungeonMode.PROCEDURAL_BSP if current_mode == DungeonMode.VGLC_ZELDA else DungeonMode.VGLC_ZELDA
+		_update_arena_ui()
+		_update_summary()
+	)
+	ui_shell.arena_box.add_child(ui_mode_btn)
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.ARENA, [ui_mode_btn])
+
+	ui_name_btn = Button.new()
+	ui_name_btn.custom_minimum_size = Vector2(420, 48)
+	ui_name_btn.pressed.connect(func(): ui_name_modal.open(0, explorer_name))
+	ui_shell.match_box.add_child(ui_name_btn)
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.MATCH, [ui_name_btn])
+
+	var lb_row := HBoxContainer.new()
+	lb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lb_row.add_theme_constant_override("separation", 12)
+	ui_shell.extra_box.add_child(lb_row)
+	ui_lb_btn = Button.new()
+	ui_lb_btn.text = "REFRESH"
+	ui_lb_btn.custom_minimum_size = Vector2(180, 40)
+	ui_lb_btn.pressed.connect(_refresh_lb)
+	lb_row.add_child(ui_lb_btn)
+	var lb_reset := Button.new()
+	lb_reset.text = "RESET"
+	lb_reset.custom_minimum_size = Vector2(150, 40)
+	lb_reset.pressed.connect(func():
+		arcade_lb.reset_all()
+		_refresh_lb()
+	)
+	lb_row.add_child(lb_reset)
+	ui_lb_label = Label.new()
+	ui_lb_label.custom_minimum_size = Vector2(540, 160)
+	ui_lb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui_shell.extra_box.add_child(ui_lb_label)
+	ArcadeNav.wire_row_focus([ui_lb_btn, lb_reset], true)
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.EXTRA, [ui_lb_btn])
+
+	ui_pause = ArcadePauseOverlay.new()
+	ui_canvas.add_child(ui_pause)
+	ui_pause.resumed.connect(func(): get_tree().paused = false)
+	ui_pause.restarted.connect(func():
+		get_tree().paused = false
+		_start_game()
+	)
+	ui_pause.returned_to_lobby.connect(func():
+		get_tree().paused = false
+		_enter_lobby()
+	)
+
+	ui_match_over = ArcadeMatchOverOverlay.new()
+	ui_canvas.add_child(ui_match_over)
+	ui_match_over.rematch_pressed.connect(_start_game)
+	ui_match_over.lobby_pressed.connect(_enter_lobby)
+
+	ui_name_modal = ArcadeNameModal.new()
+	ui_canvas.add_child(ui_name_modal)
+	ui_name_modal.name_confirmed.connect(func(_s: int, new_name: String):
+		explorer_name = new_name
+		_update_match_ui()
+		_update_summary()
+	)
+
+	ui_touch = ArcadeTouchOverlay.new()
+	ui_canvas.add_child(ui_touch)
+	ui_touch.set_gameplay_active(false)
+
+	_update_arena_ui()
+	_update_match_ui()
+	_refresh_lb()
+	_update_summary()
+
+func _update_arena_ui() -> void:
+	if ui_mode_btn:
+		ui_mode_btn.text = "MODUS: %s" % ("ZELDA VGLC LEVEL 1" if current_mode == DungeonMode.VGLC_ZELDA else "BSP PROZEDURAL")
+
+func _update_match_ui() -> void:
+	if ui_name_btn:
+		ui_name_btn.text = "ABENTEURER: %s (ÄNDERN)" % explorer_name
+
+func _update_summary() -> void:
+	if ui_shell:
+		var m := "Zelda VGLC" if current_mode == DungeonMode.VGLC_ZELDA else "BSP Prozedural"
+		ui_shell.set_summary("%s | %s" % [explorer_name, m])
+
+func _refresh_lb() -> void:
+	if ui_lb_label and arcade_lb:
+		ui_lb_label.text = arcade_lb.format_table("Siege", 8)
+
+func _enter_lobby() -> void:
+	in_lobby = true
+	if hud_layer:
+		hud_layer.visible = false
+	if player:
+		player.set_physics_process(false)
+	if ui_match_over:
+		ui_match_over.visible = false
+	if ui_touch:
+		ui_touch.set_gameplay_active(false)
+	if ui_shell:
+		ui_shell.visible = true
+		ui_shell.show_page(ArcadeMenuShell.Page.MAIN)
+
+func _start_game() -> void:
+	in_lobby = false
+	if ui_shell:
+		ui_shell.visible = false
+	if ui_match_over:
+		ui_match_over.visible = false
+	if hud_layer:
+		hud_layer.visible = true
+	if ui_touch:
+		ui_touch.set_gameplay_active(true)
+	if player:
+		player.set_physics_process(true)
+	load_dungeon(current_mode)
+
 func _on_player_goal_reached() -> void:
-	win_banner.visible = true
+	if player:
+		player.set_physics_process(false)
+	if ui_touch:
+		ui_touch.set_gameplay_active(false)
+	if arcade_lb:
+		arcade_lb.record_match([explorer_name], [explorer_name], false, {explorer_name: 1})
+		_refresh_lb()
+	if ui_match_over:
+		ui_match_over.open("★ TRIFORCE GEFUNDEN! ★", "%s hat den Dungeon gemeistert!" % explorer_name)
 
 func _update_hud() -> void:
 	var mode_name = "Zelda VGLC Level 1 (The Eagle)" if current_mode == DungeonMode.VGLC_ZELDA else "BSP Prozedural (Seed: %d)" % current_seed
@@ -698,6 +862,13 @@ func _update_hud() -> void:
 	]
 
 func _unhandled_input(event: InputEvent) -> void:
+	if in_lobby:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().paused = true
+		if ui_pause:
+			ui_pause.open()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_1:
