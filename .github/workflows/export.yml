@@ -23,6 +23,9 @@ jobs:
           use-dotnet: false
           include-templates: false
 
+      - name: Import Resources
+        run: godot --headless --import --quit
+
       - name: Run Gameplay & Topology Tests
         run: |
           godot --headless -s test_gameplay.gd
