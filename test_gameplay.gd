@@ -210,6 +210,14 @@ func test_scene_initialization() -> bool:
 		scene.free()
 		return false
 
+	scene.arcade_lb = load("res://addons/arcade_ui/arcade_rankings.gd").new("test_crypt_%d" % Time.get_ticks_usec())
+	scene.in_lobby = false
+	var visited: int = scene.minimap_ui.visited_rooms.size()
+	scene._on_player_goal_reached()
+	scene._on_player_goal_reached()
+	var entries: Array = scene.arcade_lb.get_entries("rooms", false)
+	var ranking_ok: bool = entries.size() == 1 and entries[0]["stats"]["rooms"] == visited and entries[0]["stats"]["wins"] == 1
+	scene.arcade_lb.reset_all()
 	scene.free()
-	return true
+	return ranking_ok
 

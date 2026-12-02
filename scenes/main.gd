@@ -14,7 +14,7 @@ const ArcadeMenuShell = preload("res://addons/arcade_ui/arcade_menu_shell.gd")
 const ArcadeNameModal = preload("res://addons/arcade_ui/arcade_name_modal.gd")
 const ArcadePauseOverlay = preload("res://addons/arcade_ui/arcade_pause_overlay.gd")
 const ArcadeMatchOverOverlay = preload("res://addons/arcade_ui/arcade_match_over_overlay.gd")
-const ArcadeLeaderboard = preload("res://addons/arcade_ui/arcade_leaderboard.gd")
+const ArcadeRankings = preload("res://addons/arcade_ui/arcade_rankings.gd")
 const ArcadeTouchOverlay = preload("res://addons/arcade_ui/arcade_touch_overlay.gd")
 
 ## MainLevel: Zentraler Game Controller für Crypt Crawler
@@ -70,7 +70,9 @@ var ui_pause: ArcadePauseOverlay = null
 var ui_match_over: ArcadeMatchOverOverlay = null
 var ui_name_modal: ArcadeNameModal = null
 var ui_touch: ArcadeTouchOverlay = null
-var arcade_lb: ArcadeLeaderboard = null
+var arcade_lb: ArcadeRankings = null
+var rankings_eternal := false
+var result_recorded := false
 
 # Raum- und Tür-Objekte
 var door_nodes: Array[Node2D] = []
@@ -772,7 +774,7 @@ func _setup_arcade_ui() -> void:
 	ui_canvas.layer = 30
 	add_child(ui_canvas)
 
-	arcade_lb = ArcadeLeaderboard.new("crypt_crawler")
+	arcade_lb = ArcadeRankings.new("crypt_crawler")
 
 	ui_shell = ArcadeMenuShell.new("CRYPT CRAWLER")
 	ui_shell.set_singleplayer_mode(true, "DUNGEON", "ABENTEURER", "BESTENLISTE")
@@ -801,9 +803,12 @@ func _setup_arcade_ui() -> void:
 	lb_row.add_theme_constant_override("separation", 12)
 	ui_shell.extra_box.add_child(lb_row)
 	ui_lb_btn = Button.new()
-	ui_lb_btn.text = "REFRESH"
+	ui_lb_btn.text = "ANSICHT: HIGHSCORES"
 	ui_lb_btn.custom_minimum_size = Vector2(180, 40)
-	ui_lb_btn.pressed.connect(_refresh_lb)
+	ui_lb_btn.pressed.connect(func():
+		rankings_eternal = not rankings_eternal
+		_refresh_lb()
+	)
 	lb_row.add_child(ui_lb_btn)
 	var lb_reset := Button.new()
 	lb_reset.text = "RESET"
@@ -869,6 +874,7 @@ func _update_summary() -> void:
 
 func _refresh_lb() -> void:
 	if ui_shell and arcade_lb:
+		ui_lb_btn.text = "ANSICHT: EWIG" if rankings_eternal else "ANSICHT: HIGHSCORES"
 		var lb_box := ui_shell.extra_box.find_child("LbBox", true, false) as VBoxContainer
 		if lb_box == null:
 			var lb_scroll := ScrollContainer.new()
@@ -883,7 +889,7 @@ func _refresh_lb() -> void:
 			lb_scroll.add_child(lb_box)
 		if ui_lb_label:
 			ui_lb_label.visible = false
-		arcade_lb.populate_view(lb_box, "Siege", 8)
+		arcade_lb.populate_view(lb_box, "rooms", {"rooms": "RÄUME", "wins": "SIEGE"}, rankings_eternal, -1)
 
 func _enter_lobby() -> void:
 	in_lobby = true
@@ -901,6 +907,7 @@ func _enter_lobby() -> void:
 
 func _start_game() -> void:
 	in_lobby = false
+	result_recorded = false
 	if ui_shell:
 		ui_shell.visible = false
 	if ui_match_over:
@@ -914,12 +921,15 @@ func _start_game() -> void:
 	load_dungeon(current_mode)
 
 func _on_player_goal_reached() -> void:
+	if in_lobby or result_recorded:
+		return
+	result_recorded = true
 	if player:
 		player.set_physics_process(false)
 	if ui_touch:
 		ui_touch.set_gameplay_active(false)
 	if arcade_lb:
-		arcade_lb.record_match([explorer_name], [explorer_name], false, {explorer_name: 1})
+		arcade_lb.record_result(explorer_name, {"wins": 1, "rooms": minimap_ui.visited_rooms.size()})
 		_refresh_lb()
 	if ui_match_over:
 		ui_match_over.open("★ TRIFORCE GEFUNDEN! ★", "%s hat den Dungeon gemeistert!" % explorer_name)

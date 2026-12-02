@@ -1,5 +1,7 @@
 # Crypt Crawler (Godot 4)
 
+Die Arcade-Ansichten zeigen abgeschlossene Dungeonläufe und eine ewige Rangliste nach besuchten Räumen. Beide beginnen neu; alte Daten bleiben erhalten.
+
 > **Didaktisches Referenzprojekt für Vorlesung 16:** *Dungeons, Graphen & Topologie (IGA)*  
 > **Hochschule Hamm-Lippstadt (HSHL)** | Prof. Dr. Robin Nunkesser
 
