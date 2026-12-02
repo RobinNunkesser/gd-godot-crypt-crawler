@@ -19,6 +19,43 @@ static func detect_slot_modes(slot_count: int = 4) -> Array[Dictionary]:
 			result.append({"kind": "bot", "device": -1})
 	return result
 
+## Gleicht gespeicherte Slot-Modi (Array aus {"kind": "gamepad"|"keyboard"|"bot", "device": int})
+## mit aktuell verbundenen Gamepads ab und verhindert verwaiste Gamepad-Slots.
+static func reconcile_slot_modes(saved: Array[Dictionary], connected_pads: Variant = null) -> Array[Dictionary]:
+	var pads: Array[int] = []
+	if connected_pads == null:
+		pads = Input.get_connected_joypads()
+	else:
+		for p in connected_pads:
+			pads.append(int(p))
+
+	if saved.is_empty():
+		return detect_slot_modes(4)
+
+	var out: Array[Dictionary] = []
+	var has_human := false
+	for s in saved:
+		var kind := str(s.get("kind", "bot"))
+		var dev := int(s.get("device", -1))
+		if kind == "gamepad":
+			if pads.has(dev):
+				out.append({"kind": "gamepad", "device": dev})
+				has_human = true
+			else:
+				out.append({"kind": "bot", "device": -1})
+		elif kind == "keyboard":
+			out.append({"kind": "keyboard", "device": dev})
+			has_human = true
+		else:
+			out.append({"kind": "bot", "device": -1})
+
+	if not has_human and not out.is_empty():
+		if not pads.is_empty():
+			out[0] = {"kind": "gamepad", "device": pads[0]}
+		else:
+			out[0] = {"kind": "keyboard", "device": 0}
+	return out
+
 static func apply_fullscreen() -> void:
 	if DisplayServer.get_name() == "headless" or OS.has_feature("embedded"):
 		return
